@@ -1,0 +1,27 @@
+namespace ${AddinNamespace}.Application;
+
+/// <summary>
+/// Request DTO — pure data, no Inventor types. This is the boundary between
+/// the Inventor SDK (Boundary layer) and the testable application logic.
+/// </summary>
+public sealed record ExampleRequest(
+    string DocumentFullPath,
+    string DocumentType);
+
+/// <summary>
+/// Result DTO — pure data, no Inventor types. The boundary uses this to
+/// surface a result to the user.
+/// </summary>
+public sealed record ExampleResult(
+    bool Success,
+    string Message);
+
+/// <summary>
+/// Application-layer service. Doesn't know anything about Inventor — takes a
+/// DTO and returns a DTO. Anyone can replace this with a fake to test the
+/// command's wiring, and anyone can call it directly from a unit test.
+/// </summary>
+public interface IExampleService
+{
+    ExampleResult DoWork(ExampleRequest request);
+}

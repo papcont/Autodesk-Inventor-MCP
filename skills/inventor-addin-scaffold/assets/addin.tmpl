@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!--
+  Inventor loads add-ins by scanning these manifest files at startup. Place
+  this file in ONE of:
+
+    Per-machine:  %PROGRAMDATA%\Autodesk\Inventor Addins\${AddinName}\${AddinName}.addin
+                  (also tried: %PROGRAMDATA%\Autodesk\Inventor 2025\Addins\)
+    Per-user:     %APPDATA%\Autodesk\Inventor Addins\${AddinName}\${AddinName}.addin
+
+  Default for this scaffold: ${Scope}. See README.md for installation steps.
+
+  The ClassId and ClientId GUIDs MUST match the [Guid(...)] attribute on
+  StandardAddInServer. Changing either invalidates the add-in registration.
+-->
+<Addin Type="Standard">
+  <ClassId>{${Guid}}</ClassId>
+  <ClientId>{${Guid}}</ClientId>
+  <DisplayName>${DisplayName}</DisplayName>
+  <Description>${Description}</Description>
+
+  <!--
+    Path to the built assembly, relative to this manifest file. The build
+    output goes to bin\<Config>\net8.0-windows\${AddinName}.dll. For
+    production, point this at the install location.
+  -->
+  <Assembly>bin\Release\net8.0-windows\${AddinName}.dll</Assembly>
+
+  <LoadOnStartUp>1</LoadOnStartUp>
+  <UserUnloadable>1</UserUnloadable>
+  <Hidden>0</Hidden>
+
+  <!--
+    Inventor's internal software-version numbering. Inventor 2025 reports
+    something starting with "29." — so requiring "greater than 28." gates
+    the add-in to 2025 and newer. Adjust if you need to support older
+    Inventor as well, but the .NET 8 TFM in the .csproj will block <2025.
+  -->
+  <SupportedSoftwareVersionGreaterThan>28..</SupportedSoftwareVersionGreaterThan>
+
+  <DataVersion>1</DataVersion>
+  <UserInterfaceVersion>1</UserInterfaceVersion>
+</Addin>

@@ -1,0 +1,87 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      Inventor 2025+ runs on the .NET 8 CLR (CoreCLR). The -windows TFM
+      pulls in WPF and WinForms surface area, which we need for any
+      ribbon dialog or settings UI.
+    -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>${AddinNamespace}</RootNamespace>
+    <AssemblyName>${AddinName}</AssemblyName>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!--
+      Inventor hosts the add-in via COM. EnableComHosting makes the SDK
+      emit a .comhost.dll alongside the assembly with the registration
+      metadata Inventor's loader looks for. Pair this with
+      [ComVisible(true)] + [Guid("...")] on StandardAddInServer.
+    -->
+    <EnableComHosting>true</EnableComHosting>
+    <UseWPF>true</UseWPF>
+
+    <!-- Faster iteration: don't ship satellite assemblies / xml docs by default -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!--
+      Put the build outputs somewhere the .addin manifest can reference
+      with a relative path. The Assembly element in the .addin file should
+      point at <project>/bin/Release/net8.0-windows/${AddinName}.dll.
+    -->
+    <Copyright>Copyright (c) ${Vendor} ${Year}</Copyright>
+    <Company>${Vendor}</Company>
+    <Product>${AddinName}</Product>
+    <Description>${Description}</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <!--
+    Reference Autodesk.Inventor.Interop from the Inventor SDK's Public
+    Assemblies directory. We mark it Private="false" so we DON'T copy it
+    into the output — Inventor loads its own copy at runtime and version
+    mismatches cause subtle bugs.
+
+    The HintPath assumes a default Inventor 2025 install. If a developer
+    has a custom install location, they should override the InventorSdkDir
+    property:  dotnet build -p:InventorSdkDir="D:\Autodesk\Inventor 2025"
+  -->
+  <PropertyGroup>
+    <InventorSdkDir Condition="'$(InventorSdkDir)' == ''">C:\Program Files\Autodesk\Inventor 2025</InventorSdkDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Autodesk.Inventor.Interop">
+      <HintPath>$(InventorSdkDir)\Bin\Public Assemblies\Autodesk.Inventor.Interop.dll</HintPath>
+      <Private>false</Private>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Serilog gives us structured logging + a rolling file sink with zero
+         ceremony. The exception handler trio in StandardAddInServer.cs
+         writes through this. -->
+    <!-- Serilog 4.2 is the minimum compatible with Serilog.Extensions.Logging 9.0 -->
+    <PackageReference Include="Serilog" Version="4.2.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+  </ItemGroup>
+
+  <!--
+    Copy the .addin manifest into the output dir so a deployment script
+    can pick it up alongside the DLL.
+  -->
+  <ItemGroup>
+    <None Include="${AddinName}.addin">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
