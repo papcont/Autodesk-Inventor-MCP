@@ -1,11 +1,13 @@
 ---
 name: inventor-crash-trends
 license: Apache-2.0
+compatibility: Requires Python 3.10+ and pip (matplotlib auto-installed on first run). Consumes a crashes.db populated by inventor-cer-analyzer --db. The Cowork live artifact is emitted only when running on a Cowork-compatible host.
 description: >
   Build a cross-bundle dashboard from the Inventor CER crash store. Reads the
   SQLite database that inventor-cer-analyzer's --db flag populates and emits
-  three deliverables: a self-contained dashboard.html (Chart.js), a TRENDS.md
-  report with matplotlib charts, and a Cowork live artifact.
+  three user-facing deliverables: a self-contained dashboard.html (Chart.js),
+  a TRENDS.md report with matplotlib figures, and a Cowork live artifact
+  (when running on a Cowork host).
 
   Trigger when the user has more than one Inventor CER bundle and asks for
   trends, a summary, a dashboard, a roll-up, "what's been crashing", "which
@@ -37,10 +39,22 @@ gives you one bundle and asks "what's been crashing", suggest they run
 ## Inputs
 
 The store lives at the workspace-root `crashes.db` by convention. If you're
-unsure where it is, search the workspace for `crashes.db`:
+unsure where it is, search the workspace for `crashes.db` using whichever
+command is native to the host:
 
 ```bash
-find <workspace-root> -name "crashes.db" -maxdepth 3
+# bash (Linux, macOS, Git Bash on Windows)
+find <workspace-root> -maxdepth 3 -name crashes.db
+```
+
+```powershell
+# PowerShell (Windows)
+Get-ChildItem <workspace-root> -Recurse -Depth 3 -Filter crashes.db
+```
+
+```python
+# cross-platform fallback
+python3 -c "from pathlib import Path; print(*Path('<workspace-root>').rglob('crashes.db'), sep='\n')"
 ```
 
 If nothing is found, surface a clear empty-state response to the user:
@@ -94,11 +108,16 @@ The script:
 6. Writes `artifact_data.json` — the same summary the HTML uses, in the
    shape the Cowork artifact expects.
 
-### Step 3: Create the Cowork live artifact
+### Step 3: Create the Cowork live artifact (Cowork hosts only)
 
-After the script finishes, read `artifact_data.json` and create a Cowork
-artifact via `mcp__cowork__create_artifact`. The artifact body should be a
-self-contained HTML page that:
+This step is **conditional**. The `mcp__cowork__create_artifact` tool only
+exists on Cowork-compatible hosts. If you're running in Claude Code, Codex,
+or any non-Cowork harness, skip to Step 4 — the `dashboard.html` already
+gives the user an interactive view; the live-in-chat artifact is a
+Cowork-specific bonus.
+
+If `mcp__cowork__create_artifact` IS available, read `artifact_data.json`
+and create the artifact. The body should be a self-contained HTML page that:
 
 - Embeds the data as a literal JS object (no MCP calls needed since the data
   is already a static snapshot from the SQLite query),
@@ -127,11 +146,14 @@ links. Keep it under 8 lines.
 Before declaring done:
 
 - [ ] `summary.json` exists and has `total_bundles > 0`
-- [ ] All three figure PNGs exist and are non-zero bytes
-- [ ] `TRENDS.md` contains all three `![](figures/*.png)` references and
-      they resolve to the files on disk
+- [ ] Each figure PNG that has data is present and non-zero bytes (an empty
+      top-exceptions list is valid for a store with no managed exceptions —
+      the corresponding figure may legitimately be absent)
+- [ ] `TRENDS.md` contains `![](figures/*.png)` references for every figure
+      that was emitted, and they resolve to the files on disk
 - [ ] `dashboard.html` is valid HTML (no template placeholders left)
-- [ ] The Cowork artifact rendered (the create call returned without error)
+- [ ] On Cowork hosts only: the Cowork artifact rendered (the create call
+      returned without error). On non-Cowork hosts, this check is N/A.
 
 ## Troubleshooting
 
@@ -141,10 +163,7 @@ Before declaring done:
 | All counts are 1 | Only one bundle has been ingested | Tell the user to feed more bundles through `inventor-cer-analyzer --db` |
 | `pip install matplotlib` fails | Sandbox blocks pip | Skip the markdown PNGs; emit HTML + Cowork artifact only, note the gap in the chat reply |
 | Figures are crowded / labels overlap | Many distinct values | Increase `--top-n` (default 10) or tighten the figure size in build_dashboard.py |
-
-## Reference files
-
-- `references/schema.md` — the SQLite schema documented column by column. Read this if you need to do an ad-hoc query that the helpers don't already cover.
+| Need an aggregate that the helpers don't cover | The crash_store.py helpers expose the common shapes; if a one-off is needed, load `references/schema.md` for the column-by-column SQLite schema and run an ad-hoc SELECT — but capture it in a new helper if it's likely to be reused |
 
 ## Tips
 

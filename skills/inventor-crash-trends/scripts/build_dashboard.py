@@ -325,15 +325,32 @@ const DATA = __DATA__;
   });
 
   // Bundles table
+  // SECURITY: every cell is built via textContent (not innerHTML) because the
+  // values flow from arbitrary CER bundles — exception messages, document
+  // paths, and third-party add-in names can contain HTML metacharacters or
+  // event-handler attributes that would execute as DOM if we concatenated
+  // strings into innerHTML.
+  function appendCell(tr, value, asCode) {
+    const td = document.createElement("td");
+    const text = value === null || value === undefined ? "-" : String(value);
+    if (asCode) {
+      const code = document.createElement("code");
+      code.textContent = text;
+      td.appendChild(code);
+    } else {
+      td.textContent = text;
+    }
+    tr.appendChild(td);
+  }
   const tbody = document.querySelector("#bundlesTable tbody");
   DATA.bundles.forEach(b => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td><code>" + b.bundle_id + "</code></td>"
-                 + "<td>" + fmt(b.crash_time_utc) + "</td>"
-                 + "<td>" + fmt(b.product_version_label) + "</td>"
-                 + "<td><code>" + fmt(b.exception_type) + "</code></td>"
-                 + "<td><code>" + fmt(b.faulting_module_name) + "</code></td>"
-                 + "<td>" + fmt(b.crashes_counter) + "</td>";
+    appendCell(tr, b.bundle_id, true);
+    appendCell(tr, b.crash_time_utc, false);
+    appendCell(tr, b.product_version_label, false);
+    appendCell(tr, b.exception_type, true);
+    appendCell(tr, b.faulting_module_name, true);
+    appendCell(tr, b.crashes_counter, false);
     tbody.appendChild(tr);
   });
 })();
@@ -342,6 +359,13 @@ const DATA = __DATA__;
 """
 
 def render_html(summary: dict[str, Any], out: Path) -> None:
+    # SECURITY: escape "</" inside the inlined JSON so the literal "</script>"
+    # token never appears verbatim inside the <script> block. Arbitrary string
+    # fields (exception_message, active_document, faulting_module_name) can
+    # contain HTML in the wild; without this escape, a crash bundle could
+    # terminate the script tag early and inject DOM. The "<\/" form is
+    # JSON-safe (JSON allows redundant backslash escapes) and JS-equivalent.
+    safe_data = json.dumps(summary, default=str).replace("</", "<\\/")
     html = (_HTML_TEMPLATE
             .replace("__GENERATED__", summary["generated_at_utc"])
             .replace("__DBPATH__", summary["db_path"])
@@ -349,7 +373,7 @@ def render_html(summary: dict[str, Any], out: Path) -> None:
             .replace("__N_EXC__", str(len(summary["top_exceptions"])))
             .replace("__N_MOD__", str(len(summary["top_faulting_modules"])))
             .replace("__N_VER__", str(len(summary["version_breakdown"])))
-            .replace("__DATA__", json.dumps(summary, default=str)))
+            .replace("__DATA__", safe_data))
     out.write_text(html, encoding="utf-8")
 
 
