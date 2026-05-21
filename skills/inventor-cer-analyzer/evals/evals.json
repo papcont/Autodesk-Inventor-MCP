@@ -1,0 +1,36 @@
+{
+  "skill_name": "inventor-cer-analyzer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Hey can you take a look at this zip? One of our designers (jamesm) sent it over after Inventor crashed on him again — this is like the third time this week. I think it's something with our CTM labeling add-in but I want a real diagnosis before I bug the dev. Can you figure out what actually crashed and tell me what to fix?",
+      "expected_output": "ANALYSIS.md and ANALYSIS.docx that correctly identify the exception type, faulting binary, managed stack, recurrence, and concrete fix recommendations.",
+      "files": ["evals/files/1779121215277.zip"],
+      "expectations": [
+        "Report identifies the exception type as 'System.InvalidCastException'",
+        "Report attributes the crash to the CTMLabelingApplicatorAutomation add-in",
+        "Report names the faulting method 'Button_Create_Click'",
+        "Report surfaces that this is a recurring/reproducible crash (counter=33 or equivalent)",
+        "Report does NOT fabricate an HRESULT that isn't in the dump (e.g. 0x80004002/E_NOINTERFACE)",
+        "Report includes at least one concrete fix pattern (try/catch, DispatcherUnhandledException, or pattern matching)",
+        "ANALYSIS.docx produced (user asked for shareable doc)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "analyze this CER bundle",
+      "expected_output": "Skill should fire on the bundle's structure even with a terse prompt and produce a complete ANALYSIS.md.",
+      "files": ["evals/files/1779121215277.zip"],
+      "expectations": [
+        "Report identifies the exception type as 'System.InvalidCastException'",
+        "Report attributes the crash to the CTMLabelingApplicatorAutomation add-in",
+        "Report names the faulting method 'Button_Create_Click'",
+        "Report surfaces that this is a recurring/reproducible crash (counter=33 or equivalent)",
+        "Report does NOT fabricate an HRESULT that isn't in the dump (e.g. 0x80004002/E_NOINTERFACE)",
+        "Report includes at least one concrete fix pattern (try/catch, DispatcherUnhandledException, or pattern matching)",
+        "ANALYSIS.md produced even with terse prompt"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I have a few of these crash reports piling up from our shop floor — can you triage this one 
