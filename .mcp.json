@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "autodesk-inventor": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/server/dist/Inventor.Mcp.Server.exe",
+      "args": [],
+      "env": {}
+    }
+  }
+}

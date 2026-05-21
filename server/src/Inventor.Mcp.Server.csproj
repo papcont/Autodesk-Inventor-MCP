@@ -1,0 +1,97 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>Inventor.Mcp.Server</RootNamespace>
+    <AssemblyName>Inventor.Mcp.Server</AssemblyName>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- LibraryImport's source generator emits pointer-using stubs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!--
+      Enable the recommended analyzer set + bump to the latest analysis
+      level so CA2101 (P/Invoke marshaling), SYSLIB1054 (LibraryImport),
+      and CA1707 (no underscores in identifiers) are caught at compile
+      time. Combined with TreatWarningsAsErrors above, these become
+      build-breakers — drift back into legacy patterns is impossible.
+    -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <!--
+      Per-rule suppressions, each justified by an architectural reason:
+       CA1707 (no underscores in identifiers) - MCP tool parameter names
+         are snake_case BY PROTOCOL: the C# parameter name is what shows
+         up in the JSON schema sent to the LLM, and snake_case is the
+         Anthropic-recommended convention for tool input fields.
+       CA1822 (member can be static) - tool/service classes are DI
+         singletons; uniform instance methods keep the DI registration
+         consistent and leave room to introduce instance state later.
+       CA1848 (use LoggerMessage delegates) - a perf optimization that
+         needs source-generated LoggerMessage attributes across every
+         log call. Out of scope for v0.4.0 - tracked separately.
+    -->
+    <NoWarn>$(NoWarn);CA1707;CA1822;CA1848</NoWarn>
+
+    <!--
+      Self-contained single-file publish settings. Run:
+        dotnet publish -c Release -r win-x64
+      Produces a single Inventor.Mcp.Server.exe (~15 MB) in
+      bin\Release\net8.0-windows\win-x64\publish\.
+    -->
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+
+    <Description>MCP server for the autodesk-inventor Cowork plugin. Exposes session-managed Inventor automation tools.</Description>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="0.3.0-preview.4" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.0" />
+  </ItemGroup>
+
+  <!--
+    Inventor COM interop reference.
+
+    If the real DLL is present (Windows + Inventor 2025+), reference it.
+    Otherwise compile against the stub under ..\stubs\ so the source still
+    compiles for verification on non-Windows / non-Inventor machines. The
+    resulting EXE only RUNS on a machine that has the real
+    Autodesk.Inventor.Interop.dll available — stub builds are link-only.
+  -->
+  <PropertyGroup>
+    <InventorSdkDir Condition="'$(InventorSdkDir)' == ''">C:\Program Files\Autodesk\Inventor 2025</InventorSdkDir>
+    <InventorInteropDll>$(InventorSdkDir)\Bin\Public Assemblies\Autodesk.Inventor.Interop.dll</InventorInteropDll>
+    <HasInventorInterop Condition="Exists('$(InventorInteropDll)')">true</HasInventorInterop>
+    <HasInventorInterop Condition="'$(HasInventorInterop)' == ''">false</HasInventorInterop>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasInventorInterop)' == 'true'">
+    <Reference Include="Autodesk.Inventor.Interop">
+      <HintPath>$(InventorInteropDll)</HintPath>
+      <Private>false</Private>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HasInventorInterop)' != 'true'">
+    <Compile Include="..\stubs\InventorInteropStub.cs" Link="_stubs\InventorInteropStub.cs" />
+  </ItemGroup>
+
+  <Target Name="ReportInventorInteropMode" BeforeTargets="CoreCompile">
+    <Message Importance="high" Text="Inventor.Interop reference mode: HasInventorInterop=$(HasInventorInterop)" />
+  </Target>
+
+</Project>

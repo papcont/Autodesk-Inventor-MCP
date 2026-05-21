@@ -1,0 +1,22 @@
+{
+  "name": "autodesk-inventor",
+  "version": "0.1.0",
+  "description": "MCP server and skill toolkit for Autodesk Inventor 2025+ add-in developers. Initial scaffold; per-feature capabilities land via feature branches.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Addam Boord",
+    "email": "addamboord@gmail.com",
+    "organization": "Cadtastic Solutions"
+  },
+  "homepage": "https://github.com/Cadtastic-Solutions/Autodesk-Inventor-MCP",
+  "repository": "https://github.com/Cadtastic-Solutions/Autodesk-Inventor-MCP.git",
+  "keywords": [
+    "autodesk",
+    "inventor",
+    "cad",
+    "mcp",
+    "model-context-protocol",
+    "dotnet",
+    "addin"
+  ]
+}
