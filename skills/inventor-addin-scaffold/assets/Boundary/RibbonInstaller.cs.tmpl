@@ -3,6 +3,11 @@ using Inventor;
 using Microsoft.Extensions.Logging;
 using ${AddinNamespace}.Boundary.Commands;
 
+// Alias the Inventor.Application COM type because the Application layer
+// namespace (${AddinNamespace}.Application) shadows it inside this
+// namespace. See StandardAddInServer.cs for the long-form explanation.
+using InventorApp = Inventor.Application;
+
 namespace ${AddinNamespace}.Boundary;
 
 /// <summary>
@@ -21,7 +26,7 @@ public sealed class RibbonInstaller
     private const string PanelName    = "${DisplayName}";
     private const string ExampleBtnId = "${AddinName}.ExampleCommand";
 
-    private readonly Application _inventor;
+    private readonly InventorApp _inventor;
     private readonly ILogger<RibbonInstaller> _log;
     private readonly Func<ExampleCommand> _exampleCommandFactory;
 
@@ -31,7 +36,7 @@ public sealed class RibbonInstaller
     private ExampleCommand?   _exampleCommand;
 
     public RibbonInstaller(
-        Application inventor,
+        InventorApp inventor,
         ILogger<RibbonInstaller> log,
         Func<ExampleCommand> exampleCommandFactory)
     {
@@ -55,15 +60,15 @@ public sealed class RibbonInstaller
         catch (ArgumentException)
         {
             _exampleButton = controlDefs.AddButtonDefinition(
-                DisplayName:        "Run Example",
-                InternalName:       ExampleBtnId,
-                Classification:     CommandTypesEnum.kShapeEditCmdType,
-                ClientId:           "{${Guid}}",
-                DescriptionText:    "Example command — runs IExampleService.DoWork.",
-                ToolTipText:        "Run example",
-                StandardIcon:       null,
-                LargeIcon:          null,
-                ButtonDisplayType:  ButtonDisplayEnum.kAlwaysDisplayText);
+                DisplayName:     "Run Example",
+                InternalName:    ExampleBtnId,
+                Classification:  CommandTypesEnum.kShapeEditCmdType,
+                ClientId:        "{${Guid}}",
+                DescriptionText: "Example command — runs IExampleService.DoWork.",
+                ToolTipText:     "Run example",
+                StandardIcon:    null,
+                LargeIcon:       null,
+                ButtonDisplay:   ButtonDisplayEnum.kAlwaysDisplayText);
         }
 
         // Wire the click. WHY this lives in OnExecute (not OnClick): Inventor

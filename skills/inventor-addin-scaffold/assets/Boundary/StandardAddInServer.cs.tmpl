@@ -8,6 +8,13 @@ using ${AddinNamespace}.Application;
 using ${AddinNamespace}.Boundary.Commands;
 using ${AddinNamespace}.Infrastructure;
 
+// The Application LAYER namespace (${AddinNamespace}.Application, our Clean
+// Architecture inner ring) shadows Inventor.Application here, since we're
+// inside ${AddinNamespace}.Boundary and C# resolves child namespaces of the
+// parent before consulting `using` statements. Alias Inventor.Application
+// so the COM type is reachable as InventorApp.
+using InventorApp = Inventor.Application;
+
 namespace ${AddinNamespace}.Boundary;
 
 /// <summary>
@@ -35,7 +42,7 @@ namespace ${AddinNamespace}.Boundary;
 [ProgId("${AddinNamespace}.StandardAddInServer")]
 public sealed class StandardAddInServer : ApplicationAddInServer
 {
-    private Application? _inventor;
+    private InventorApp? _inventor;
     private ILoggerFactory? _loggerFactory;
     private ILogger<StandardAddInServer>? _log;
     private RibbonInstaller? _ribbon;
@@ -68,7 +75,7 @@ public sealed class StandardAddInServer : ApplicationAddInServer
             _log.LogInformation(
                 "Activate firstTime={FirstTime} inventorVersion={Version}",
                 firstTime,
-                _inventor.SoftwareVersion.DisplayString);
+                _inventor.SoftwareVersion.DisplayName);
 
             // -- 3. Install the ribbon UI -----------------------------------------
             _ribbon = new RibbonInstaller(

@@ -1,6 +1,7 @@
 ---
 name: inventor-addin-scaffold
 license: Apache-2.0
+compatibility: Requires Python 3.10+ to run the scaffold script. The generated project additionally requires .NET 8 SDK + Autodesk Inventor 2025+ (for the Autodesk.Inventor.Interop reference) when the user wants to build it.
 description: >
   Scaffold a production-quality Autodesk Inventor 2025+ add-in project targeting
   .NET 8 (`net8.0-windows`). Generates a Clean-Architecture-shaped solution
@@ -37,8 +38,9 @@ clarifying first.
 
 ### Step 1: Gather the parameters
 
-You need four things from the user. If they didn't supply some of them in
-the initial request, ask in a single message — don't drip-feed clarifying
+You need two things from the user (name and output directory); the other
+three knobs default sensibly. If anything required is missing from the
+initial request, ask in a single message — don't drip-feed clarifying
 questions.
 
 | Parameter | Required | Default | Notes |
@@ -51,18 +53,30 @@ questions.
 
 Other knobs the script exposes (rarely worth asking about unless the user
 brings them up): `--guid` to pin a specific GUID, `--namespace` to override
-the `<Vendor>.<AddinName>` default, `--display-name` for the ribbon button
-text, and `--no-tests` to skip the xUnit project.
+the `<Vendor>.<AddinName>` default, and `--display-name` for the ribbon
+button text.
 
 ### Step 2: Run the scaffold
 
+On Windows stock Python is invoked as `python` (or `py -3`); on Linux/macOS
+it's `python3`. Use whichever your host provides:
+
 ```bash
-python3 scripts/scaffold_addin.py \
+python scripts/scaffold_addin.py \
     --name "<PascalCaseName>" \
     --out  "<output-directory>" \
     --vendor "<Vendor>" \
     --description "<one-sentence description>" \
     --scope <per-machine|per-user>
+```
+
+Optional flags example (custom GUID + namespace):
+
+```bash
+python scripts/scaffold_addin.py \
+    --name "CTMLabeling" --out C:\projects \
+    --vendor "Acme" --namespace "Acme.Engineering.Labeling" \
+    --guid 11111111-2222-3333-4444-555555555555
 ```
 
 The script:
@@ -127,15 +141,16 @@ from this plugin's `inventor-cer-analyzer` and its interpretation guide:
 
 Before declaring done:
 
-- [ ] `<out>/<Name>/<Name>.csproj` exists and the file isn't truncated
+- [ ] `<out>/<Name>/<Name>.csproj` exists, ends with `</Project>`, and contains `<TargetFramework>net8.0-windows</TargetFramework>`
 - [ ] `<out>/<Name>/<Name>.addin` has both `ClassId` and `ClientId` set
       to the same GUID (the one bound to `[Guid(...)]` on
       `StandardAddInServer`)
 - [ ] `src/Boundary/StandardAddInServer.cs` has all three unhandled
       exception handlers wired
-- [ ] If tests were generated, `tests/<Name>.Tests/<Name>.Tests.csproj`
-      target framework is plain `net8.0` (not `-windows`)
+- [ ] `tests/<Name>.Tests/<Name>.Tests.csproj` target framework is plain
+      `net8.0` (not `-windows`) — the test project always ships
 - [ ] README mentions both the build command and the install path
+- [ ] `dotnet build` against the generated project succeeds with `Build succeeded` (run as the final acceptance check before handing off)
 
 ## Troubleshooting
 

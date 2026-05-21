@@ -1,0 +1,57 @@
+{
+  "skill_name": "inventor-addin-scaffold",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Scaffold a new Inventor 2025+ add-in called AcmeLabeling in /tmp/scaffold-test. We're at Acme Engineering.",
+      "expected_output": "Project generated at /tmp/scaffold-test/AcmeLabeling/. Contains .csproj, .addin, README, src/{Boundary,Application,Infrastructure}, tests/AcmeLabeling.Tests. dotnet build succeeds.",
+      "files": [],
+      "assertions": [
+        "AcmeLabeling/AcmeLabeling.csproj exists and ends with </Project>",
+        "AcmeLabeling.csproj contains <TargetFramework>net8.0-windows</TargetFramework>",
+        "AcmeLabeling/AcmeLabeling.addin has <ClassId> and <ClientId> with identical GUIDs",
+        "src/Boundary/StandardAddInServer.cs contains [Guid(\"...\")] attribute with the same GUID",
+        "src/Boundary/StandardAddInServer.cs wires DispatcherUnhandledException, AppDomain.CurrentDomain.UnhandledException, and TaskScheduler.UnobservedTaskException handlers",
+        "src/Boundary/Commands/ExampleCommand.cs contains 'try' and 'catch (Exception' (boundary try/catch)",
+        "src/Application/IExampleService.cs has no using Autodesk.Inventor",
+        "tests/AcmeLabeling.Tests/AcmeLabeling.Tests.csproj has TargetFramework net8.0 (NOT net8.0-windows)",
+        "dotnet build of the generated AcmeLabeling.csproj succeeds (Build succeeded)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Scaffold an Inventor add-in named 'PdfStamper' in /tmp/scaffold-xss with description 'AT&T's <new> tool for \"PDF stamping\"' to test escape handling.",
+      "expected_output": "Project still generates and compiles. The .addin and .csproj contain XML-escaped entities (&amp;, &lt;, &gt;) rather than raw special characters; the README contains the description as-is (markdown is OK with raw chars).",
+      "files": [],
+      "assertions": [
+        "PdfStamper/PdfStamper.csproj contains '&amp;' (not raw '&')",
+        "PdfStamper/PdfStamper.csproj contains '&lt;new&gt;' (not raw '<new>')",
+        "PdfStamper/PdfStamper.addin parses as valid XML (xmllint --noout passes)",
+        "PdfStamper/PdfStamper.csproj parses as valid XML",
+        "dotnet build of the generated PdfStamper.csproj succeeds"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Scaffold an Inventor add-in named 'my-addin' (lowercase, hyphenated) in /tmp/scaffold-bad.",
+      "expected_output": "Script refuses with a clear error citing the PascalCase requirement. No partial output left behind.",
+      "files": [],
+      "assertions": [
+        "Script exits non-zero",
+        "stderr/stdout mentions 'PascalCase' or 'letters/digits, starting with a capital'",
+        "/tmp/scaffold-bad/my-addin/ either does not exist or is empty"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Scaffold an add-in called WidgetEditor in /tmp/already-there which I already have an unrelated file in.",
+      "expected_output": "Script refuses with a clear error noting the output dir is non-empty. No files written.",
+      "files": [],
+      "assertions": [
+        "Script exits non-zero",
+        "Error message mentions 'output directory exists and is not empty'",
+        "No new files are written under /tmp/already-there/WidgetEditor/"
+      ]
+    }
+  ]
+}

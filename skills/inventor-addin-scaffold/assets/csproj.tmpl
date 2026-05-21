@@ -75,6 +75,19 @@
   </ItemGroup>
 
   <!--
+    Exclude the tests project's sources from the main project's compilation.
+    SDK-style csproj auto-includes every .cs under the project root; without
+    these Remove entries, the test files (which reference xUnit packages
+    not declared here) compile into the main assembly and break the build.
+  -->
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+    <Content Remove="tests/**" />
+    <EmbeddedResource Remove="tests/**" />
+  </ItemGroup>
+
+  <!--
     Copy the .addin manifest into the output dir so a deployment script
     can pick it up alongside the DLL.
   -->

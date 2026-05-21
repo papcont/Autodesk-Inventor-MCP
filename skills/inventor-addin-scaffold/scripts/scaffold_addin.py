@@ -8,7 +8,7 @@ files (not embedded strings) so they stay reviewable and so the script
 itself stays small.
 
 CLI:
-    python3 scaffold_addin.py
+    python scaffold_addin.py
         --name <PascalCaseName>
         --out  <output-directory>
         [--vendor <Vendor>]
@@ -16,7 +16,7 @@ CLI:
         [--scope per-machine|per-user]
         [--guid <uuid>]
         [--display-name "Display Name"]
-        [--no-tests]
+        [--namespace <RootNamespace>]
 
 What gets generated (all under <out>/<AddinName>/):
 
@@ -30,7 +30,7 @@ What gets generated (all under <out>/<AddinName>/):
     src/Application/IExampleService.cs      Pure C# DTOs + interface
     src/Application/ExampleService.cs       Reference implementation
     src/Infrastructure/Logging.cs           Serilog rolling file sink
-    tests/<AddinName>.Tests/...             xUnit project (omit with --no-tests)
+    tests/<AddinName>.Tests/...             xUnit project (always generated)
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ import shutil
 import sys
 import uuid
 from pathlib import Path
+from xml.sax.saxutils import escape as _xml_escape
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
@@ -100,6 +101,22 @@ def validate_guid(g: str | None) -> str:
         sys.exit(f"ERROR: --guid is not a valid UUID. Got: {g!r}")
 
 
+def _sanitize_ns_segment(s: str) -> str:
+    """Strip a string down to a valid C# identifier segment (letters, digits,
+    underscores; must start with a letter). Used to derive the default
+    namespace from a free-form --vendor like 'Acme Engineering' or 'AT&T'.
+
+    Users who want exact control over the namespace pass --namespace and
+    bypass this entirely.
+    """
+    # Drop everything that isn't a letter, digit, or underscore.
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "", s)
+    # Identifiers can't start with a digit — prefix with underscore if needed.
+    if cleaned and cleaned[0].isdigit():
+        cleaned = "_" + cleaned
+    return cleaned or "AddIn"
+
+
 # --------------------------------------------------------------------------
 # Substitution
 # --------------------------------------------------------------------------
@@ -117,18 +134,34 @@ def substitute(text: str, vars_: dict[str, str]) -> str:
 # Generation
 # --------------------------------------------------------------------------
 
+def _xml_escape_vars(vars_: dict[str, str]) -> dict[str, str]:
+    """XML-escape every value so they're safe to inline into XML attributes
+    and element bodies in .csproj / .addin templates. Used when the
+    destination is an XML-shaped file; markdown and C# files take the
+    unescaped values so they render naturally."""
+    return {k: _xml_escape(v, {'"': "&quot;", "'": "&apos;"}) for k, v in vars_.items()}
+
+
 def render(file_map: list[tuple[str, str]],
            vars_: dict[str, str],
            out_root: Path) -> list[Path]:
+    """Render every (template, destination) pair under out_root.
+
+    XML-shaped destinations (`.csproj`, `.addin`) get XML-escaped vars so a
+    description like `AT&T <tool>` lands as `AT&amp;T &lt;tool&gt;` and the
+    file remains parseable. Non-XML destinations get raw vars.
+    """
+    xml_vars = _xml_escape_vars(vars_)
     written: list[Path] = []
     for src_rel, dst_rel in file_map:
         src = ASSETS_DIR / src_rel
         if not src.is_file():
             sys.exit(f"ERROR: missing template {src}")
         dst = out_root / substitute(dst_rel, vars_)
+        effective_vars = xml_vars if dst.suffix in (".csproj", ".addin") else vars_
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(
-            substitute(src.read_text(encoding="utf-8"), vars_),
+            substitute(src.read_text(encoding="utf-8"), effective_vars),
             encoding="utf-8",
         )
         written.append(dst)
@@ -157,8 +190,6 @@ def main() -> int:
                     help="Override the auto-generated GUID (advanced).")
     ap.add_argument("--namespace", default=None,
                     help="Root namespace. Defaults to <Vendor>.<AddinName>.")
-    ap.add_argument("--no-tests", action="store_true",
-                    help="Skip generating the xUnit test project.")
     args = ap.parse_args()
 
     name = validate_name(args.name)
@@ -166,7 +197,10 @@ def main() -> int:
     guid = validate_guid(args.guid)
     vendor = args.vendor or name
     display_name = args.display_name or _pascal_to_words(name)
-    namespace = args.namespace or f"{vendor}.{name}"
+    # C# namespaces don't allow spaces or punctuation. Sanitize vendor for
+    # the default namespace so "Acme Engineering" becomes "AcmeEngineering".
+    # If --namespace is given explicitly, trust the user.
+    namespace = args.namespace or f"{_sanitize_ns_segment(vendor)}.{name}"
 
     vars_ = {
         "AddinName":        name,
@@ -185,8 +219,7 @@ def main() -> int:
     out_root.mkdir(parents=True, exist_ok=True)
 
     written = render(FILE_MAP, vars_, out_root)
-    if not args.no_tests:
-        written += render(TEST_FILE_MAP, vars_, out_root)
+    written += render(TEST_FILE_MAP, vars_, out_root)
 
     print(f"OK: scaffolded {name} in {out_root}")
     print(f"     namespace : {namespace}")

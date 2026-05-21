@@ -3,6 +3,12 @@ using Inventor;
 using Microsoft.Extensions.Logging;
 using ${AddinNamespace}.Application;
 
+// Alias the Inventor.Application COM type because the Application layer
+// namespace (${AddinNamespace}.Application, imported above) shadows it
+// inside ${AddinNamespace}.Boundary.Commands. See StandardAddInServer.cs
+// for the long-form explanation.
+using InventorApp = Inventor.Application;
+
 namespace ${AddinNamespace}.Boundary.Commands;
 
 /// <summary>
@@ -28,12 +34,12 @@ namespace ${AddinNamespace}.Boundary.Commands;
 /// </remarks>
 public sealed class ExampleCommand
 {
-    private readonly Application _inventor;
+    private readonly InventorApp _inventor;
     private readonly IExampleService _service;
     private readonly ILogger<ExampleCommand> _log;
 
     public ExampleCommand(
-        Application inventor,
+        InventorApp inventor,
         IExampleService service,
         ILogger<ExampleCommand> log)
     {
