@@ -58,14 +58,26 @@ CACHE_DIR = Path(os.environ.get("INVENTOR_CER_ANALYZER_CACHE",
 
 def find_tool(name: str, cache_subpath: str) -> str:
     """Return absolute path to a required tool, preferring the analyzer's cache
-    over PATH so we don't depend on what the user happens to have installed."""
+    over PATH so we don't depend on what the user happens to have installed.
+
+    On Windows the cache holds `.exe` binaries; we try the bare name first and
+    fall back to the `.exe` variant so the same call site works on both
+    Unix and Windows.
+    """
     candidate = CACHE_DIR / cache_subpath
+    if not candidate.is_file() and sys.platform == "win32":
+        candidate_exe = candidate.with_suffix(".exe")
+        if candidate_exe.is_file():
+            candidate = candidate_exe
     if candidate.is_file() and os.access(candidate, os.X_OK):
         return str(candidate)
     found = shutil.which(name)
     if found:
         return found
-    sys.exit(f"ERROR: '{name}' not found. Run scripts/setup_tools.sh first.")
+    sys.exit(
+        f"ERROR: '{name}' not found in cache ({CACHE_DIR / cache_subpath}) "
+        "or on PATH. Run 'python3 scripts/setup_tools.py' first."
+    )
 
 
 # --------------------------------------------------------------------------
@@ -146,19 +158,38 @@ class Findings:
 # Extraction
 # --------------------------------------------------------------------------
 
+def _safe_extractall(zf: zipfile.ZipFile, target_dir: Path) -> None:
+    """Extract zf into target_dir with path-traversal (zip-slip) protection.
+
+    CER bundles arrive from the wild (Autodesk's CER pipeline, customer
+    uploads). Untrusted member names could contain '../' or absolute Windows
+    paths; both would escape target_dir under stock ZipFile.extractall.
+    We resolve every member's destination against the target and refuse the
+    whole archive if any member lands outside.
+    """
+    target = target_dir.resolve()
+    for name in zf.namelist():
+        dest = (target / name).resolve()
+        if target != dest and target not in dest.parents:
+            sys.exit(f"ERROR: refusing to extract archive member outside target: {name!r}")
+    zf.extractall(target_dir)
+
+
 def extract_bundle(zip_path: Path, work_dir: Path) -> Path:
     """Extract the outer zip and every nested .extra.zip / .dmp.zip in place.
 
     CER bundles consistently use a top-level directory named with the bundle's
     numeric id. We don't rely on that — we extract flat and then walk the
     result for nested zips.
+
+    Extraction is zip-slip-safe (see _safe_extractall).
     """
     if not zip_path.is_file():
         sys.exit(f"ERROR: bundle not found: {zip_path}")
 
     work_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as z:
-        z.extractall(work_dir)
+        _safe_extractall(z, work_dir)
 
     # The outer zip almost always has exactly one top-level directory; cd into
     # it if so, so subsequent paths are predictable.
@@ -181,7 +212,7 @@ def extract_bundle(zip_path: Path, work_dir: Path) -> Path:
             seen.add(nested)
             try:
                 with zipfile.ZipFile(nested) as nz:
-                    nz.extractall(nested.parent)
+                    _safe_extractall(nz, nested.parent)
             except zipfile.BadZipFile:
                 # Some files happen to end in .zip but aren't — be defensive.
                 continue
@@ -606,11 +637,22 @@ def analyze(bundle_zip: Path, out_dir: Path) -> Findings:
             if m:
                 findings.runtime.clr_version = m.group(1)
 
-    # Bundle crash timestamp from the minidump header is more reliable than the filename
-    m = re.search(r"Mini DuMP crash report,.*?,\s*(.+?GMT|.+?\d{4})\s*,",
-                  subprocess.run(["file", str(dmp)], capture_output=True, text=True).stdout)
-    if m:
-        findings.bundle.crash_time_utc = m.group(1).strip()
+    # Bundle crash timestamp from the minidump header is more reliable than the filename.
+    # The `file` command (Linux/macOS) prints a parseable timestamp; on Windows it isn't
+    # present, so we silently skip rather than crashing the whole analysis.
+    # TODO: derive crash_time_utc from minidump-stackwalk --human output instead, which
+    # would work cross-platform without shelling out to `file`.
+    try:
+        file_output = subprocess.run(
+            ["file", str(dmp)], capture_output=True, text=True, check=False,
+        ).stdout
+        m = re.search(r"Mini DuMP crash report,.*?,\s*(.+?GMT|.+?\d{4})\s*,", file_output)
+        if m:
+            findings.bundle.crash_time_utc = m.group(1).strip()
+    except FileNotFoundError:
+        # `file` not available (typical on Windows). crash_time_utc stays None;
+        # other extraction paths (filename, protobuf headers) may still populate it.
+        pass
 
     # Graphic hardware
     if graphic and graphic.name in pb_data:

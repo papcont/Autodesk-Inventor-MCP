@@ -1,6 +1,7 @@
 ---
 name: inventor-cer-analyzer
 license: Apache-2.0
+compatibility: Requires Python 3.10+; downloads minidump-stackwalk (rust-minidump) and protoc on first run via scripts/setup_tools.sh.
 description: >
   Diagnose an Autodesk Inventor 2025+ (.NET 8) crash bundle — the zip Autodesk
   CER / Microsoft WER produces after Inventor crashes. Decodes the minidump,
@@ -59,18 +60,23 @@ parsing logic — it's already in the script and changing it risks subtle bugs
 ### Step 1: Verify tooling is present (idempotent)
 
 The pipeline needs `minidump-stackwalk` (rust-minidump) and `protoc` (Google
-Protobuf). They install on demand from official releases, sha256-verified,
-cached under `~/.cache/inventor-cer-analyzer/`. Run:
+Protobuf). They install on demand from official GitHub releases, cached
+under `~/.cache/inventor-cer-analyzer/`. `minidump-stackwalk` is sha256-verified
+against the release's `SHA256SUMS` file; `protoc` releases don't publish a
+checksums file, so the install logs that it's skipping verification.
+
+The installer is cross-platform — it detects the host OS (Windows / Linux /
+macOS) and pulls the matching binaries. Run:
 
 ```bash
-bash scripts/setup_tools.sh
+python3 scripts/setup_tools.py
 ```
 
 This is safe to call every time — it's a no-op if the tools are already
 present and current. It prints the resolved paths and exits non-zero on
 failure.
 
-If `setup_tools.sh` can't reach GitHub/protobuf releases (offline / firewalled
+If `setup_tools.py` can't reach the GitHub release URLs (offline / firewalled
 sandbox), tell the user what's missing and stop. Don't try to fall back to
 parsing the minidump by hand — the result will be unreliable.
 
@@ -96,19 +102,22 @@ The script:
    crash store (a SQLite database). Re-analyzing the same bundle updates its
    row in place — bundles are keyed by their numeric id, so duplicates are
    impossible. The store schema lives in the plugin-level `crash_store.py`
-   and is documented in the `inventor-crash-trends` skill's reference.
+   (see its module docstring + the `bundles` table definition).
 
 ### Step 2a (optional): accumulate for trend analysis
 
-When the user has more than one CER bundle, **always pass `--db`** so the
-findings land in the crash store. Convention: put `crashes.db` at the root of
-the workspace folder (the user picked "workspace folder" as the canonical
-location). Then the sibling skill `inventor-crash-trends` can read it and
-build a dashboard showing top exception types, top faulting binaries, and
-Inventor version breakdown across the population.
+The `--db` flag is optional. Two cases:
 
-A single-bundle run without `--db` is still valid — the crash store is a
-convenience for cross-bundle analysis, not a requirement.
+- **Single bundle, no follow-up planned.** Skip `--db`. The diagnosis lands in
+  `findings.json` and `ANALYSIS.md`; nothing else is needed.
+- **More than one bundle, or the user might add bundles later.** Pass `--db
+  <workspace>/crashes.db`. By convention the store lives at the workspace
+  root. Subsequent runs against the same `crashes.db` accumulate findings
+  without duplicates (re-analyzing a bundle updates its row in place).
+
+If the user already has a `crashes.db` in their workspace, pass `--db` even
+for a one-off run — keeping the store populated lets a future aggregation
+skill build a cross-bundle dashboard over the full history.
 
 If the script fails, **read its stderr** — common failure modes are handled
 inline in `scripts/analyze_bundle.py` and printed clearly. Don't catch and
@@ -127,6 +136,7 @@ have are:
 | `runtime.clr_version`, `runtime.dotnet_runtime_installed` | .NET versions |
 | `crash.exception_code` | Always `0xE0434352` for managed exceptions |
 | `crash.exception_type` | e.g. `System.InvalidCastException` (from strings scan; may be null) |
+| `crash.exception_message` | The exception's `.Message` text, recovered from the `RP/AppCData` XML (may be null on impoverished bundles) |
 | `crash.managed_stack` | The CLR stack frames from `rawdata-t2.pb` |
 | `crash.faulting_module_path` | Path to the offending DLL (from strings scan) |
 | `runtime.last_command`, `runtime.last_request` | What the user did right before crash |
