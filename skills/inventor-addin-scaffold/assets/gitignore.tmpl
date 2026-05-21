@@ -1,0 +1,27 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+
+# NuGet
+*.nupkg
+packages/
+
+# Test results
+TestResults/
+coverage/
+*.trx
+
+# Logs (Serilog drops files under %LOCALAPPDATA% but if anyone ever
+# misconfigures the path and they end up in the repo, we want them gone)
+*.log
+
+# JetBrains
+.idea/
+
+# Rider's ReSharper cache
+_ReSharper.Caches/

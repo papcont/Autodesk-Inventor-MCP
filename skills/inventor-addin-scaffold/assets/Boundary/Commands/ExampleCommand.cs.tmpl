@@ -1,0 +1,102 @@
+using System;
+using Inventor;
+using Microsoft.Extensions.Logging;
+using ${AddinNamespace}.Application;
+
+// Alias the Inventor.Application COM type because the Application layer
+// namespace (${AddinNamespace}.Application, imported above) shadows it
+// inside ${AddinNamespace}.Boundary.Commands. See StandardAddInServer.cs
+// for the long-form explanation.
+using InventorApp = Inventor.Application;
+
+namespace ${AddinNamespace}.Boundary.Commands;
+
+/// <summary>
+/// Wires an Inventor ribbon button to <see cref="IExampleService"/>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// This class is the canonical "boundary handler" pattern for Inventor add-ins:
+/// </para>
+/// <list type="number">
+///   <item>Gather inputs from the active Inventor session (cast safely!).</item>
+///   <item>Delegate to a service interface — no business logic here.</item>
+///   <item>Catch every exception at the boundary, log it, surface to user.</item>
+/// </list>
+///
+/// <para>
+/// WHY this matters: Inventor wraps your add-in in a COM event boundary. Any
+/// exception that escapes <c>OnExecute</c> ends up in the CER bundle as an
+/// SEH 0xE0434352 with an empty Message field, taking Inventor down with it.
+/// The boundary try/catch + the unhandled handler trio in StandardAddInServer
+/// together make every failure mode diagnostic-friendly.
+/// </para>
+/// </remarks>
+public sealed class ExampleCommand
+{
+    private readonly InventorApp _inventor;
+    private readonly IExampleService _service;
+    private readonly ILogger<ExampleCommand> _log;
+
+    public ExampleCommand(
+        InventorApp inventor,
+        IExampleService service,
+        ILogger<ExampleCommand> log)
+    {
+        _inventor = inventor;
+        _service = service;
+        _log = log;
+    }
+
+    /// <summary>
+    /// Inventor's <c>ButtonDefinition.OnExecute</c> callback signature.
+    /// </summary>
+    public void OnExecute(NameValueMap context)
+    {
+        try
+        {
+            // (1) Gather inputs from the active session. Use pattern matching
+            //     rather than unchecked casts — pattern matching gives us a
+            //     typed error if the active doc isn't what we expect.
+            //
+            //     This is the single most common Inventor add-in bug: an
+            //     unchecked (PartDocument)_inventor.ActiveDocument cast that
+            //     blows up when the user has a drawing open.
+            if (_inventor.ActiveDocument is not Document activeDoc)
+            {
+                throw new InvalidOperationException(
+                    "${DisplayName} requires an active document, but none is open.");
+            }
+
+            _log.LogInformation(
+                "Executing ExampleCommand against document {Path} (type={Type})",
+                activeDoc.FullFileName, activeDoc.DocumentType);
+
+            // (2) Delegate to the service. No Inventor API calls below this
+            //     line in this method — keeps the service testable.
+            var summary = _service.DoWork(new ExampleRequest(
+                DocumentFullPath: activeDoc.FullFileName,
+                DocumentType:     activeDoc.DocumentType.ToString()));
+
+            // (3) Surface results to the user. For real commands replace this
+            //     with a transaction summary, a status bar message, or a
+            //     proper WPF dialog.
+            System.Windows.MessageBox.Show(
+                summary.Message,
+                "${DisplayName}",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            // (4) Boundary catch. Log with ToString() — that captures the
+            //     InnerException chain too, which CER bundles routinely lose.
+            _log.LogError(ex, "ExampleCommand failed");
+            System.Windows.MessageBox.Show(
+                ex.ToString(),
+                "${DisplayName} failed",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Error);
+        }
+    }
+}

@@ -1,0 +1,191 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Inventor;
+using Microsoft.Extensions.Logging;
+using ${AddinNamespace}.Application;
+using ${AddinNamespace}.Boundary.Commands;
+using ${AddinNamespace}.Infrastructure;
+
+// The Application LAYER namespace (${AddinNamespace}.Application, our Clean
+// Architecture inner ring) shadows Inventor.Application here, since we're
+// inside ${AddinNamespace}.Boundary and C# resolves child namespaces of the
+// parent before consulting `using` statements. Alias Inventor.Application
+// so the COM type is reachable as InventorApp.
+using InventorApp = Inventor.Application;
+
+namespace ${AddinNamespace}.Boundary;
+
+/// <summary>
+/// Inventor's entry point for this add-in. Implements <see cref="ApplicationAddInServer"/>
+/// via COM. The COM registration is driven by <c>[Guid]</c> + <c>[ComVisible]</c>
+/// here and the <c>EnableComHosting</c> property in the .csproj.
+///
+/// <para>
+/// Architectural responsibilities (Boundary layer):
+/// </para>
+/// <list type="number">
+///   <item>Compose: build the dependency graph and hand it to Application / Domain code.</item>
+///   <item>Install: register ribbon panels and command bindings.</item>
+///   <item>Catch: install process-wide unhandled exception handlers so a managed
+///         exception never escapes unhandled and takes Inventor down.</item>
+/// </list>
+///
+/// <para>
+/// All real work belongs behind interfaces in <c>Application/</c>. This class
+/// stays thin so it's easy to reason about lifecycle and reload behavior.
+/// </para>
+/// </summary>
+[Guid("${Guid}")]
+[ComVisible(true)]
+[ProgId("${AddinNamespace}.StandardAddInServer")]
+public sealed class StandardAddInServer : ApplicationAddInServer
+{
+    private InventorApp? _inventor;
+    private ILoggerFactory? _loggerFactory;
+    private ILogger<StandardAddInServer>? _log;
+    private RibbonInstaller? _ribbon;
+    private IExampleService? _exampleService;
+
+    public void Activate(ApplicationAddInSite addInSiteObject, bool firstTime)
+    {
+        _inventor = addInSiteObject.Application;
+
+        // -- 1. Compose the dependency graph -----------------------------------
+        _loggerFactory = Logging.CreateLoggerFactory("${AddinName}");
+        _log = _loggerFactory.CreateLogger<StandardAddInServer>();
+        _exampleService = new ExampleService(_loggerFactory.CreateLogger<ExampleService>());
+
+        // -- 2. Install the unhandled exception trio ---------------------------
+        //
+        // WHY: every Inventor managed-exception crash we've seen had an empty
+        // exception Message field — because the add-in let the exception escape.
+        // These three handlers together cover:
+        //   - the WPF UI thread (DispatcherUnhandledException)
+        //   - every other managed thread (AppDomain.UnhandledException)
+        //   - fire-and-forget async (TaskScheduler.UnobservedTaskException)
+        //
+        // Install them BEFORE any add-in code that could throw, so even
+        // initialization failures are logged.
+        InstallUnhandledExceptionHandlers();
+
+        try
+        {
+            _log.LogInformation(
+                "Activate firstTime={FirstTime} inventorVersion={Version}",
+                firstTime,
+                _inventor.SoftwareVersion.DisplayName);
+
+            // -- 3. Install the ribbon UI -----------------------------------------
+            _ribbon = new RibbonInstaller(
+                _inventor,
+                _loggerFactory.CreateLogger<RibbonInstaller>(),
+                () => new ExampleCommand(
+                    _inventor,
+                    _exampleService,
+                    _loggerFactory.CreateLogger<ExampleCommand>()));
+            _ribbon.Install();
+        }
+        catch (Exception ex)
+        {
+            // If Activate itself fails, Inventor will refuse to load the add-in.
+            // Log it first so we have a record — then let it propagate.
+            _log.LogCritical(ex, "Activate failed");
+            throw;
+        }
+    }
+
+    public void Deactivate()
+    {
+        try
+        {
+            _ribbon?.Uninstall();
+            _log?.LogInformation("Deactivated");
+        }
+        catch (Exception ex)
+        {
+            // Errors during Deactivate aren't fatal — Inventor is shutting us
+            // down anyway. Log and continue with cleanup.
+            _log?.LogError(ex, "Deactivate had a problem (continuing teardown)");
+        }
+        finally
+        {
+            _ribbon = null;
+            _exampleService = null;
+            _inventor = null;
+            _loggerFactory?.Dispose();
+            _loggerFactory = null;
+            _log = null;
+
+            // Belt-and-braces: release any RCWs the add-in might still be
+            // holding. Inventor calls this implicitly too, but doing it
+            // explicitly avoids ghost references on slow shutdowns.
+            Marshal.CleanupUnusedObjectsInCurrentContext();
+        }
+    }
+
+    /// <summary>
+    /// Legacy slot from the original Inventor add-in API — intentionally empty.
+    /// New add-ins should drive everything through ribbon commands instead.
+    /// </summary>
+    public void ExecuteCommand(int commandID) { }
+
+    /// <summary>
+    /// Optional automation object. Inventor exposes this so other add-ins can
+    /// script ours. Return null if you don't intend to be scripted.
+    /// </summary>
+    public object Automation => null!;
+
+    // ---------------------------------------------------------------------
+    // Unhandled exception handlers
+    // ---------------------------------------------------------------------
+
+    private void InstallUnhandledExceptionHandlers()
+    {
+        // (a) WPF UI thread — the most common source of escaped exceptions in
+        //     Inventor add-ins, because every button-click handler runs here.
+        //     Marking args.Handled = true keeps Inventor alive after a logged
+        //     failure; remove this if you'd rather have the user see the
+        //     crash dialog.
+        var wpfApp = System.Windows.Application.Current;
+        if (wpfApp != null)
+        {
+            wpfApp.DispatcherUnhandledException += OnDispatcherUnhandledException;
+        }
+
+        // (b) Any other managed thread (background work, COM event callbacks
+        //     marshaled to a non-UI thread, etc.). This is "best we can do"
+        //     since by the time AppDomain.UnhandledException fires the CLR is
+        //     already past the point where we can recover — we just log.
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+
+        // (c) Fire-and-forget Task exceptions. Without this, async voids and
+        //     un-awaited Tasks silently swallow errors and we never know.
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    private void OnDispatcherUnhandledException(
+        object sender, DispatcherUnhandledExceptionEventArgs args)
+    {
+        _log?.LogError(args.Exception, "Unhandled WPF dispatcher exception");
+        args.Handled = true; // keep Inventor alive
+    }
+
+    private void OnAppDomainUnhandledException(
+        object sender, UnhandledExceptionEventArgs args)
+    {
+        var ex = args.ExceptionObject as Exception;
+        _log?.LogCritical(
+            ex,
+            "Unhandled AppDomain exception (terminating={Terminating})",
+            args.IsTerminating);
+    }
+
+    private void OnUnobservedTaskException(
+        object? sender, UnobservedTaskExceptionEventArgs args)
+    {
+        _log?.LogError(args.Exception, "Unobserved task exception");
+        args.SetObserved();
+    }
+}

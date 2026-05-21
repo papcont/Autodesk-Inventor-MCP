@@ -1,0 +1,50 @@
+using System;
+using System.IO;
+using Microsoft.Extensions.Logging;
+using Serilog;
+using Serilog.Events;
+
+namespace ${AddinNamespace}.Infrastructure;
+
+/// <summary>
+/// Logger composition root. Wires Serilog (rolling file sink) behind the
+/// standard <see cref="ILoggerFactory"/> abstraction.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Why Serilog: rolling file sink with one-line setup, structured logging
+/// out of the box, and the Serilog.Extensions.Logging adapter lets us hand
+/// out plain <see cref="ILogger{T}"/> everywhere so application/domain code
+/// never sees Serilog directly.
+/// </para>
+/// <para>
+/// Log location: <c>%LOCALAPPDATA%\${Vendor}\${AddinName}\Logs\${AddinName}-&lt;date&gt;.log</c>,
+/// rolling daily, keeping 7 files. Adjust if you need a different layout.
+/// </para>
+/// </remarks>
+public static class Logging
+{
+    public static ILoggerFactory CreateLoggerFactory(string appName)
+    {
+        var logDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "${Vendor}", appName, "Logs");
+
+        Directory.CreateDirectory(logDir);
+
+        var serilogLogger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .Enrich.WithProperty("AddIn", appName)
+            .WriteTo.File(
+                path: Path.Combine(logDir, $"{appName}-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 7,
+                outputTemplate:
+                    "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] " +
+                    "{AddIn} {SourceContext}: {Message:lj}{NewLine}{Exception}")
+            .CreateLogger();
+
+        return LoggerFactory.Create(b => b.AddSerilog(serilogLogger, dispose: true));
+    }
+}

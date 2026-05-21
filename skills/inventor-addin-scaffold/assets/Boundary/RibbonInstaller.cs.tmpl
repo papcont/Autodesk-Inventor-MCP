@@ -1,0 +1,125 @@
+using System;
+using Inventor;
+using Microsoft.Extensions.Logging;
+using ${AddinNamespace}.Boundary.Commands;
+
+// Alias the Inventor.Application COM type because the Application layer
+// namespace (${AddinNamespace}.Application) shadows it inside this
+// namespace. See StandardAddInServer.cs for the long-form explanation.
+using InventorApp = Inventor.Application;
+
+namespace ${AddinNamespace}.Boundary;
+
+/// <summary>
+/// Installs and uninstalls the add-in's ribbon panel.
+/// </summary>
+/// <remarks>
+/// Lives in the Boundary layer because it touches the Inventor API directly.
+/// Receives a factory for the command rather than holding a long-lived
+/// command instance — Inventor's ButtonDefinition holds its own reference,
+/// and the factory lets us recreate the command on each ribbon reinstall
+/// without leaking the previous one.
+/// </remarks>
+public sealed class RibbonInstaller
+{
+    private const string PanelId      = "${AddinName}.Panel";
+    private const string PanelName    = "${DisplayName}";
+    private const string ExampleBtnId = "${AddinName}.ExampleCommand";
+
+    private readonly InventorApp _inventor;
+    private readonly ILogger<RibbonInstaller> _log;
+    private readonly Func<ExampleCommand> _exampleCommandFactory;
+
+    private ButtonDefinition? _exampleButton;
+    private CommandControl?   _exampleButtonControl;
+    private RibbonPanel?      _panel;
+    private ExampleCommand?   _exampleCommand;
+
+    public RibbonInstaller(
+        InventorApp inventor,
+        ILogger<RibbonInstaller> log,
+        Func<ExampleCommand> exampleCommandFactory)
+    {
+        _inventor = inventor;
+        _log = log;
+        _exampleCommandFactory = exampleCommandFactory;
+    }
+
+    public void Install()
+    {
+        _log.LogInformation("Installing ribbon panel '{Panel}'", PanelName);
+
+        var controlDefs = _inventor.CommandManager.ControlDefinitions;
+
+        // Inventor caches ButtonDefinitions across activate/deactivate cycles.
+        // Reuse the existing definition if present so we don't double-register.
+        try
+        {
+            _exampleButton = (ButtonDefinition)controlDefs[ExampleBtnId];
+        }
+        catch (ArgumentException)
+        {
+            _exampleButton = controlDefs.AddButtonDefinition(
+                DisplayName:     "Run Example",
+                InternalName:    ExampleBtnId,
+                Classification:  CommandTypesEnum.kShapeEditCmdType,
+                ClientId:        "{${Guid}}",
+                DescriptionText: "Example command — runs IExampleService.DoWork.",
+                ToolTipText:     "Run example",
+                StandardIcon:    null,
+                LargeIcon:       null,
+                ButtonDisplay:   ButtonDisplayEnum.kAlwaysDisplayText);
+        }
+
+        // Wire the click. WHY this lives in OnExecute (not OnClick): Inventor
+        // marshals OnExecute to the UI thread already, so we don't need our
+        // own dispatch wrapping.
+        _exampleCommand = _exampleCommandFactory();
+        _exampleButton.OnExecute -= _exampleCommand.OnExecute;
+        _exampleButton.OnExecute += _exampleCommand.OnExecute;
+
+        // Add the panel to the Zero Doc ribbon's Tools tab. Adjust the target
+        // ribbon ("Assembly", "Part", "Drawing") and tab id for the contexts
+        // where you want the panel to appear.
+        var ribbons = _inventor.UserInterfaceManager.Ribbons;
+        var zeroDocTab = ribbons["ZeroDoc"].RibbonTabs["id_TabTools"];
+
+        try
+        {
+            _panel = zeroDocTab.RibbonPanels[PanelId];
+        }
+        catch (ArgumentException)
+        {
+            _panel = zeroDocTab.RibbonPanels.Add(
+                DisplayName:  PanelName,
+                InternalName: PanelId,
+                ClientId:     "{${Guid}}");
+        }
+
+        _exampleButtonControl = _panel.CommandControls.AddButton(
+            ButtonDefinition: _exampleButton,
+            UseLargeIcon:     true);
+    }
+
+    public void Uninstall()
+    {
+        _log.LogInformation("Uninstalling ribbon panel '{Panel}'", PanelName);
+
+        // Detach the click handler first so we don't keep the command rooted.
+        if (_exampleButton != null && _exampleCommand != null)
+        {
+            try { _exampleButton.OnExecute -= _exampleCommand.OnExecute; }
+            catch (Exception ex) { _log.LogWarning(ex, "Detaching OnExecute failed"); }
+        }
+
+        // Inventor's ribbon API leaks if you Delete() during shutdown — most
+        // production add-ins simply leave the panel in place. If you have a
+        // reason to remove it, call _panel?.Delete() here, guarded by a
+        // try/catch.
+
+        _exampleCommand        = null;
+        _exampleButtonControl  = null;
+        _panel                 = null;
+        _exampleButton         = null;
+    }
+}

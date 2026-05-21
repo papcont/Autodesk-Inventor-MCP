@@ -1,0 +1,34 @@
+using Microsoft.Extensions.Logging;
+
+namespace ${AddinNamespace}.Application;
+
+/// <summary>
+/// Reference implementation of <see cref="IExampleService"/>. Replace its
+/// body with the actual work your command does.
+/// </summary>
+public sealed class ExampleService : IExampleService
+{
+    private readonly ILogger<ExampleService> _log;
+
+    public ExampleService(ILogger<ExampleService> log)
+    {
+        _log = log;
+    }
+
+    public ExampleResult DoWork(ExampleRequest request)
+    {
+        _log.LogInformation(
+            "DoWork document={Path} type={Type}",
+            request.DocumentFullPath,
+            request.DocumentType);
+
+        // Real implementations live here. Keep this pure — no Inventor API
+        // calls, no file system access without an abstraction, no static
+        // singletons. The goal is that a unit test can call DoWork with a
+        // fabricated ExampleRequest and assert on the ExampleResult.
+
+        return new ExampleResult(
+            Success: true,
+            Message: $"Processed {request.DocumentType} at {request.DocumentFullPath}.");
+    }
+}
