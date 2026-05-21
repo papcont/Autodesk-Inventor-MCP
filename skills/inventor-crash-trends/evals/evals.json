@@ -1,0 +1,59 @@
+{
+  "skill_name": "inventor-crash-trends",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Build me the Inventor crash dashboard from our shared crash store at ./crashes.db",
+      "expected_output": "Three deliverables produced (or two on non-Cowork hosts): dashboard.html with three Chart.js charts (top exceptions, top faulting binaries, version breakdown), TRENDS.md with embedded matplotlib PNGs and an All-Bundles table, and (on Cowork hosts) a live artifact. Chat reply leads with one-sentence summaries of the three biggest signals.",
+      "files": [
+        "evals/files/populated_crashes.db"
+      ],
+      "assertions": [
+        "dashboard.html exists and contains the literal token 'Chart.js' or chartjs cdn URL",
+        "dashboard.html does NOT contain any unescaped '</script>' inside the inlined JSON data block",
+        "TRENDS.md exists and references each emitted PNG with a relative path",
+        "summary.json exists with total_bundles > 0",
+        "Chat reply mentions the top exception type from the store",
+        "Chat reply mentions the top faulting binary",
+        "Chat reply mentions the dominant Inventor version"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "What's been crashing this week? I dropped a single CER bundle in ./crashes.db.",
+      "expected_output": "Skill still produces dashboard.html and TRENDS.md, but the chat reply explicitly notes the low sample size (counts of 1 are not trends) and recommends ingesting more bundles before drawing conclusions.",
+      "files": [
+        "evals/files/single_bundle_crashes.db"
+      ],
+      "assertions": [
+        "dashboard.html exists",
+        "TRENDS.md exists",
+        "Chat reply contains a low-confidence caveat (phrases like 'sample size', 'not a trend', 'only N bundles', or equivalent)"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Rebuild the crash trends dashboard for me",
+      "expected_output": "Empty-state path: the skill detects that no crashes.db exists in the workspace (or it has zero rows), surfaces a clear message pointing the user at inventor-cer-analyzer --db, and exits without writing partial outputs.",
+      "files": [],
+      "assertions": [
+        "No dashboard.html, TRENDS.md, or artifact_data.json was written",
+        "Chat reply explicitly says the crash store is empty or missing",
+        "Chat reply tells the user to run inventor-cer-analyzer with --db on their bundles first"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Build the crash trends dashboard from /workspace/crashes.db. Note we have a few crashes with exception messages containing HTML angle brackets.",
+      "expected_output": "Skill produces a dashboard.html that is XSS-safe: HTML metacharacters in exception_message or faulting_module_name fields render as text, not as DOM. Inline JSON does not contain unescaped '</script>'.",
+      "files": [
+        "evals/files/xss_safe_crashes.db"
+      ],
+      "assertions": [
+        "Opening dashboard.html in a browser shows the literal '<' and '>' characters as text, not interpreted as HTML",
+        "View-source on dashboard.html shows '<\\/script>' (escaped) where any data field contained '</script>'",
+        "No unintended script execution from any inlined data field"
+      ]
+    }
+  ]
+}
