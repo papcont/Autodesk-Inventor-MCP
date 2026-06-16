@@ -51,17 +51,29 @@ autodesk-inventor/
   REQUIREMENTS.md                   # feature-by-feature requirements spec
   CHANGELOG.md                      # version history
   CONTRIBUTING.md                   # branch / PR workflow
+  knowledge/
+    raw/                            # unprocessed API docs and SDK excerpts
+    normalized/                     # structured API entries
+    skills/
+      inventor.skills.jsonl         # skill database MVP (JSONL)
+  prompts/
+    inventor-skill-extraction.md    # prompt for extracting/defining skills
+    inventor-tool-generation.md     # prompt for generating tool code from a skill
   docs/
     ARCHITECTURE.md                 # you are here
     API.md                          # MCP tool surface contract
     BUILD.md                        # build + publish + package
     ROADMAP.md                      # outstanding + future work
+    SKILL_SCHEMA.md                 # skill entry field-by-field reference
+    LOOP_ENGINEERING.md             # loop engineering process
+    TOOL_GOVERNANCE.md              # governance levels 0-4
   scripts/
     crash_store.py                  # SQLite shim shared by analyzer + trends
   server/
     src/                            # C# source (see §3)
     stubs/
       InventorInteropStub.cs        # compile-only stand-in for Autodesk.Inventor.Interop
+    tests/                          # xunit test project (net8.0, cross-platform)
     build.ps1                       # one-liner publish to server/dist/
     dist/
       README.md                     # explains why the exe isn't shipped
@@ -116,12 +128,17 @@ flowchart TB
 
     subgraph Tools["Tools/"]
         ST["SessionTools<br/>(shared infrastructure)"]
+        DT["DocumentTools<br/>(read-only, Level 1)"]
         AT["AddInTools"]
         PT["ProjectTools"]
         PGT["PackAndGoTools"]
         ROT["ReadOnlyViewerTools"]
         TST["TaskSchedulerTools"]
         RT["ResetTools"]
+    end
+
+    subgraph Skills["Skills/"]
+        TG["ToolGovernance<br/>(Level 0-4 classifier)"]
     end
 
     subgraph IM["InstanceManagement/"]
@@ -143,6 +160,7 @@ flowchart TB
     end
 
     Program --> ST
+    Program --> DT
     Program --> AT
     Program --> PT
     Program --> PGT
@@ -151,6 +169,7 @@ flowchart TB
     Program --> RT
     Program --> IIM
 
+    DT --> IIM
     AT --> IIM
     PT --> IIM
     PGT --> IIM
@@ -279,7 +298,9 @@ Every MCP tool:
 | `InstanceManagement/InventorInstanceManager.cs` | Session lifecycle + 3-tier COM lookup |
 | `InstanceManagement/InventorInstanceManagerExtensions.cs` | `TryResolveSession` (shared error-text policy) |
 | `WindowsInterop/WindowsApi.cs` | Source-gen P/Invoke for user32/ole32/oleacc + constants |
+| `Skills/ToolGovernance.cs` | Runtime governance classifier; maps tool names to Level 0–4 |
 | `Tools/SessionTools.cs` | Versions, start, adopt, list, terminate |
+| `Tools/DocumentTools.cs` | `inventor_active_document_info` — read-only active document metadata (Level 1) |
 | `Tools/AddInTools.cs` | List, set load behavior, hot toggle |
 | `Tools/ProjectTools.cs` | List, get/set active, create, open editor |
 | `Tools/PackAndGoTools.cs` | Preview, run, open dialog |
@@ -340,6 +361,57 @@ Observed during development — some Edit/Write tool flows clipped files at the 
 ### 5.7 `ProjectTools.CreateNewProject` `ParentProjects` argument
 
 The COM signature is `CreateNewProject(string Name, string ProjectFolder, object ParentProjects, bool IsVaultProject)`. Pass `null` for `ParentProjects` when creating a standalone project; the source-gen happily accepts `object?`.
+
+---
+
+## 6. Skills Database and Loop Engineering
+
+See [SKILL_SCHEMA.md](SKILL_SCHEMA.md), [LOOP_ENGINEERING.md](LOOP_ENGINEERING.md), and [TOOL_GOVERNANCE.md](TOOL_GOVERNANCE.md) for the full specifications.
+
+### 6.1 Knowledge directory layout
+
+```
+knowledge/
+  raw/           # Unprocessed API doc excerpts, SDK samples, COM type info
+  normalized/    # Cleaned, deduplicated API entries ready for skill extraction
+  skills/
+    inventor.skills.jsonl   # MVP skill database (JSONL, one skill per line)
+```
+
+Skills are **not** documents. They are structured CAD capabilities with explicit risk, mode, input/output contract, and test cases. See [SKILL_SCHEMA.md](SKILL_SCHEMA.md) for the full schema.
+
+### 6.2 Loop Engineering process
+
+```
+Extract API knowledge → Normalize → Define Skill → Implement Tool → Write Tests → Deploy → Collect Feedback → Loop
+```
+
+Full step-by-step: [LOOP_ENGINEERING.md](LOOP_ENGINEERING.md). Short version:
+
+1. Raw Inventor API knowledge lands in `knowledge/raw/`.
+2. Claude normalizes entries into `knowledge/normalized/`.
+3. Engineer reviews and promotes to a skill entry in `knowledge/skills/inventor.skills.jsonl`.
+4. Tool implementation follows the skill contract exactly.
+5. Tests validate skill preconditions, happy path, and failure modes.
+6. Ship. Collect real-world failures. Loop.
+
+### 6.3 Tool governance levels
+
+Every MCP tool is classified by `server/src/Skills/ToolGovernance.cs`:
+
+| Level | Name | Examples |
+|---|---|---|
+| 0 | Session / Info | `inventor_versions_list`, `inventor_session_start` |
+| 1 | Read-only | `inventor_active_document_info`, all `*_read` tools |
+| 2 | Safe write | `*_write` tools with `dryRun` gate (Phase 2, not started) |
+| 3 | Structural write | Geometry / topology changes with confirm gate (Phase 3, not started) |
+| 4 | Dangerous | Blocked by default; unknown tools default to this level |
+
+Full spec: [TOOL_GOVERNANCE.md](TOOL_GOVERNANCE.md).
+
+### 6.4 Dependency rule
+
+Skills (in `knowledge/`) depend on the server's published tool names. The server depends on no skill. `ToolGovernance` (in `server/src/Skills/`) is the **only** production coupling point between the knowledge layer and the server layer. It maps `mcp_tool_name` strings to governance levels at runtime.
 
 ---
 

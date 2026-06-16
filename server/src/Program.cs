@@ -29,16 +29,18 @@ internal static class Program
         builder.Services.AddSingleton<InventorInstanceManager>();
 
         // [McpServerTool] methods on these types are registered as MCP tools.
-        // On main, only SessionTools is registered — it is shared infrastructure
-        // every Inventor-touching tool depends on. Per-feature tool classes
-        // (AddInTools, ProjectTools, PackAndGoTools, ReadOnlyViewerTools,
-        // TaskSchedulerTools, ResetTools) live on their own feature/inventor-*
-        // branches and add their .WithTools<...>() registration here as part
-        // of the branch's diff. See CONTRIBUTING.md for the branch model.
+        // On main, SessionTools is the shared session-lifecycle infrastructure.
+        // DocumentTools provides read-only document inspection (governance Level 1).
+        // Per-feature tool classes (AddInTools, ProjectTools, PackAndGoTools,
+        // ReadOnlyViewerTools, TaskSchedulerTools, ResetTools) live on their own
+        // feature/inventor-* branches. See CONTRIBUTING.md for the branch model.
+        // Loop-engineering tools follow docs/LOOP_ENGINEERING.md and must have
+        // a corresponding skill entry in knowledge/skills/inventor.skills.jsonl.
         builder.Services
             .AddMcpServer()
             .WithStdioServerTransport()
-            .WithTools<SessionTools>();
+            .WithTools<SessionTools>()
+            .WithTools<DocumentTools>();
 
         var host = builder.Build();
         await host.RunAsync();

@@ -29,19 +29,73 @@ using System.Collections.Generic;
 
 namespace Inventor;
 
+// ---------------------------------------------------------------------------
+//  Document types (added for DocumentTools / inventor_active_document_info)
+// ---------------------------------------------------------------------------
+
+/// <summary>Stub for Inventor.DocumentTypeEnum.</summary>
+public enum DocumentTypeEnum
+{
+    kUnknownDocumentObject       = 0,
+    kPartDocumentObject          = 12290,
+    kAssemblyDocumentObject      = 12291,
+    kDrawingDocumentObject       = 12292,
+    kPresentationDocumentObject  = 12293,
+    kForeignModelDocumentObject  = 12294,
+    kDesignElementDocumentObject = 12295,
+}
+
+/// <summary>Stub for Inventor.Document.</summary>
+public class Document
+{
+    public DocumentTypeEnum DocumentType { get; set; }
+    public string           DisplayName  { get; set; } = "";
+    public string           FullFileName { get; set; } = "";
+    public bool             Dirty        { get; set; }
+    public bool             IsModifiable { get; set; } = true;
+    public string           InternalName { get; set; } = "";
+}
+
+/// <summary>Stub for Inventor.Documents collection.</summary>
+public class Documents : IEnumerable<Document>
+{
+    public int Count => 0;
+
+    public IEnumerator<Document> GetEnumerator() =>
+        ((IEnumerable<Document>)System.Array.Empty<Document>()).GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+// ---------------------------------------------------------------------------
+//  Application
+// ---------------------------------------------------------------------------
+
 /// <summary>Stub for Inventor.Application.</summary>
 public class Application
 {
-    public bool   Visible          { get; set; }
-    public object SoftwareVersion  { get; set; } = new();
-    public int    MainFrameHWND    { get; set; }
+    public bool   Visible         { get; set; }
+    public object SoftwareVersion { get; set; } = new();
+    public int    MainFrameHWND   { get; set; }
 
-    public ApplicationAddIns       ApplicationAddIns       { get; } = new();
-    public DesignProjectManager    DesignProjectManager    { get; } = new();
+    public ApplicationAddIns    ApplicationAddIns    { get; } = new();
+    public DesignProjectManager DesignProjectManager { get; } = new();
+
+    /// <summary>
+    /// The document currently in focus. Null when no document is open.
+    /// Read-only in our tools — never assign this property.
+    /// </summary>
+    public Document? ActiveDocument { get; set; }
+
+    /// <summary>All open documents in this session.</summary>
+    public Documents Documents { get; } = new();
 
     public PackAndGoTool GetPackAndGoTool(string SourceFileName) =>
         throw new System.PlatformNotSupportedException("Inventor.Interop stub — not runnable.");
 }
+
+// ---------------------------------------------------------------------------
+//  Add-ins
+// ---------------------------------------------------------------------------
 
 /// <summary>Stub for Inventor.ApplicationAddIn.</summary>
 public class ApplicationAddIn
@@ -77,11 +131,15 @@ public class ApplicationAddInItemByIdAccessor
         throw new System.PlatformNotSupportedException("Inventor.Interop stub.");
 }
 
+// ---------------------------------------------------------------------------
+//  Projects
+// ---------------------------------------------------------------------------
+
 /// <summary>Stub for Inventor.DesignProjectManager.</summary>
 public class DesignProjectManager
 {
-    public DesignProjects   DesignProjects        { get; } = new();
-    public DesignProject?   ActiveDesignProject   { get; set; }
+    public DesignProjects  DesignProjects      { get; } = new();
+    public DesignProject?  ActiveDesignProject { get; set; }
 
     public DesignProject CreateNewProject(
         string  Name,
@@ -105,11 +163,11 @@ public class DesignProjects : IEnumerable<DesignProject>
 /// <summary>Stub for Inventor.DesignProject.</summary>
 public class DesignProject
 {
-    public string?            FullFileName         { get; set; }
-    public bool               IsVaultProject       { get; set; }
-    public string?            WorkspacePath        { get; set; }
-    public UserFileLibraries  LibrarySearchPaths   { get; } = new();
-    public UserFileLibraries  WorkgroupSearchPaths { get; } = new();
+    public string?           FullFileName         { get; set; }
+    public bool              IsVaultProject       { get; set; }
+    public string?           WorkspacePath        { get; set; }
+    public UserFileLibraries LibrarySearchPaths   { get; } = new();
+    public UserFileLibraries WorkgroupSearchPaths { get; } = new();
 
     public void Save() => throw new System.PlatformNotSupportedException("Inventor.Interop stub.");
 }
@@ -134,19 +192,23 @@ public class UserFileLibrary
     public string? Path { get; set; }
 }
 
+// ---------------------------------------------------------------------------
+//  Pack and Go
+// ---------------------------------------------------------------------------
+
 /// <summary>Stub for Inventor.PackAndGoTool.</summary>
 public class PackAndGoTool
 {
-    public string DestinationFolder           { get; set; } = "";
-    public bool   SearchForReferences         { get; set; }
-    public bool   IncludeLinkedFiles          { get; set; }
-    public bool   IncludeContentCenterFiles   { get; set; }
-    public bool   IncludeLibraries            { get; set; }
-    public bool   KeepFolderHierarchy         { get; set; }
-    public bool   SkipLibraries               { get; set; }
-    public bool   SkipStyles                  { get; set; }
-    public bool   SkipTemplates               { get; set; }
-    public IEnumerable? FilesToInclude        { get; set; }
+    public string    DestinationFolder         { get; set; } = "";
+    public bool      SearchForReferences       { get; set; }
+    public bool      IncludeLinkedFiles        { get; set; }
+    public bool      IncludeContentCenterFiles { get; set; }
+    public bool      IncludeLibraries          { get; set; }
+    public bool      KeepFolderHierarchy       { get; set; }
+    public bool      SkipLibraries             { get; set; }
+    public bool      SkipStyles                { get; set; }
+    public bool      SkipTemplates             { get; set; }
+    public IEnumerable? FilesToInclude         { get; set; }
 
     public void SearchForReferencedFiles() =>
         throw new System.PlatformNotSupportedException("Inventor.Interop stub.");
@@ -156,12 +218,18 @@ public class PackAndGoTool
         throw new System.PlatformNotSupportedException("Inventor.Interop stub.");
 }
 
+// ---------------------------------------------------------------------------
+//  Shadow-type sentinels
+//
+//  These types exist to catch accidental use of bare File/Path/Directory
+//  identifiers, which in this namespace resolve to Inventor types, not
+//  System.IO types. See docs/ARCHITECTURE.md §5.1.
+// ---------------------------------------------------------------------------
+
 /// <summary>
-/// Stub for Inventor.File. The real type represents an Inventor document
-/// inside a project. It does NOT have System.IO.File's static helpers
-/// (Exists, Copy, ReadAllText, etc.) -- this stub intentionally omits
-/// them so unqualified callers get a compile error and learn to use
-/// SysFile (alias for System.IO.File) explicitly.
+/// Stub for Inventor.File. Deliberately has no overlap with System.IO.File
+/// so that unqualified use of "File" in tool code produces a compile error,
+/// forcing use of the SysFile alias.
 /// </summary>
 public class File
 {
@@ -170,21 +238,19 @@ public class File
 }
 
 /// <summary>
-/// Stub for Inventor.Path -- a 3D geometric path in the modeling API. As
-/// with <see cref="File"/>, it deliberately has no overlap with
-/// System.IO.Path so simple-name use of "Path" anywhere in our codebase
-/// becomes a compile error.
+/// Stub for Inventor.Path — a 3D geometric path. Deliberately has no overlap
+/// with System.IO.Path; forces use of the SysPath alias in tool code.
 /// </summary>
 public class Path
 {
-    public int  Count        { get; set; }
-    public bool IsClosed     { get; set; }
+    public int  Count    { get; set; }
+    public bool IsClosed { get; set; }
 }
 
 /// <summary>
-/// Stub for Inventor.Directory. Inventor's API doesn't have a Directory
-/// type at the time of writing, but we include this stub so that if a
-/// future Inventor SDK adds one, we're already disambiguated.
+/// Stub for Inventor.Directory. Inventor's API does not currently have a
+/// Directory type, but this stub ensures that if a future SDK adds one, tool
+/// code remains disambiguated and uses SysDirectory explicitly.
 /// </summary>
 public class Directory
 {
